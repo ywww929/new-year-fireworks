@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b22">
+  <title>元旦快乐</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      color: #fff8e8;
+      background: radial-gradient(ellipse at 50% 100%, #20204d 0%, #0d1232 42%, #070918 100%);
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .glow {
+      position: fixed; inset: auto 0 0; height: 35%; pointer-events: none;
+      background: linear-gradient(transparent, rgba(29, 21, 73, .45));
+    }
+    main {
+      position: relative; z-index: 1; min-height: 100%; display: grid;
+      place-content: center; justify-items: center; text-align: center;
+      padding: 28px 22px 8vh; pointer-events: none;
+    }
+    .eyebrow { color: #f5d99a; font-size: clamp(13px, 3vw, 17px); letter-spacing: .42em; margin: 0 0 18px .42em; }
+    h1 {
+      margin: 0; font-size: clamp(48px, 12vw, 94px); line-height: 1.15;
+      letter-spacing: .12em; text-indent: .12em; font-weight: 700;
+      color: #fff2c9; text-shadow: 0 0 18px rgba(255, 196, 92, .45), 0 4px 28px rgba(255, 101, 89, .35);
+    }
+    .message { margin: 20px 0 0; color: rgba(255, 245, 224, .84); font-size: clamp(15px, 4vw, 19px); letter-spacing: .12em; }
+    button {
+      pointer-events: auto; padding: 11px 23px; border: 1px solid rgba(255, 226, 171, .65);
+      border-radius: 999px; color: #fff2d0; background: rgba(255, 255, 255, .08); font: inherit;
+      letter-spacing: .08em; cursor: pointer; backdrop-filter: blur(8px);
+    }
+    #again { margin-top: 36px; }
+    #music { position: fixed; z-index: 3; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); box-shadow: 0 5px 24px rgba(0,0,0,.28); }
+    button:active { transform: scale(.97); }
+    .hint { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 1; text-align: center; color: rgba(255,255,255,.48); font-size: 12px; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="glow" aria-hidden="true"></div>
+  <main>
+    <p class="eyebrow">HAPPY NEW YEAR</p>
+    <h1>元旦快乐</h1>
+    <p class="message">新岁启封，愿你万事顺意</p>
+    <button id="again" type="button">再放一次烟花</button>
+  </main>
+  <p class="hint">轻触屏幕，也能点亮烟花</p>
+  <audio id="backgroundMusic" src="春风十里报新年.mp3" autoplay loop preload="auto"></audio>
+  <button id="music" type="button" aria-pressed="false">暂停音乐</button>
+  <script>
+    const canvas = document.querySelector('#sky');
+    const ctx = canvas.getContext('2d');
+    let width = 0;
+    let height = 0;
+    let particles = [];
+    let rockets = [];
+    let lastLaunch = 0;
+    let screenTaps = 0;
+    const music = document.querySelector('#backgroundMusic');
+    const musicButton = document.querySelector('#music');
+    const colors = ['#ffd166', '#ff6b6b', '#8be9fd', '#c9a7ff', '#7ee8a4', '#ff9f6e'];
+
+    function resize() {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+
+    function launch(x = width * (.18 + Math.random() * .64), y = height * (.18 + Math.random() * .35)) {
+      rockets.push({ x, y: height + 10, targetY: y, color: colors[Math.floor(Math.random() * colors.length)], speed: 5 + Math.random() * 2 });
+    }
+
+    function burst(x, y, color) {
+      const count = 58 + Math.floor(Math.random() * 30);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 4.4;
+        particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 48 + Math.random() * 30, maxLife: 78, color, size: 1 + Math.random() * 2 });
+      }
+    }
+
+    function patternBurst(x, y, color) {
+      const patterns = ['flower', 'star', 'heart'];
+      const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+      const points = [];
+      const pointCount = 150;
+      for (let i = 0; i < pointCount; i++) {
+        const angle = (i / pointCount) * Math.PI * 2;
+        let radius;
+        if (pattern === 'flower') {
+          radius = 24 + 12 * Math.cos(6 * angle);
+        } else if (pattern === 'star') {
+          radius = 36 + 15 * Math.cos(5 * angle);
+        } else {
+          const heartX = 16 * Math.pow(Math.sin(angle), 3);
+          const heartY = 13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle);
+          points.push({ vx: heartX * 0.32, vy: -heartY * 0.32 });
+          continue;
+        }
+        points.push({ vx: Math.cos(angle) * radius * 0.38, vy: Math.sin(angle) * radius * 0.38 });
+      }
+      for (const point of points) {
+        const speedScale = 0.8 + Math.random() * 0.4;
+        particles.push({
+          x, y, vx: point.vx * speedScale, vy: point.vy * speedScale,
+          life: 78 + Math.random() * 18, maxLife: 96, color,
+          size: 1.8 + Math.random() * 1.2
+        });
+      }
+    }
+
+    async function startMusic() {
+      try {
+        await music.play();
+        musicButton.textContent = '暂停音乐';
+        musicButton.setAttribute('aria-pressed', 'true');
+      } catch {
+        musicButton.textContent = '播放音乐';
+        musicButton.setAttribute('aria-pressed', 'false');
+      }
+    }
+
+    function toggleMusic() {
+      if (music.paused) {
+        startMusic();
+      } else {
+        music.pause();
+        musicButton.textContent = '播放音乐';
+        musicButton.setAttribute('aria-pressed', 'false');
+      }
+    }
+
+    function frame(time) {
+      ctx.fillStyle = 'rgba(7, 9, 24, .2)';
+      ctx.fillRect(0, 0, width, height);
+      if (time - lastLaunch > 620) {
+        launch();
+        if (Math.random() > .48) launch(width * (.2 + Math.random() * .6), height * (.15 + Math.random() * .35));
+        lastLaunch = time;
+      }
+      rockets = rockets.filter(rocket => {
+        rocket.y -= rocket.speed;
+        ctx.beginPath(); ctx.moveTo(rocket.x, rocket.y + 15); ctx.lineTo(rocket.x, rocket.y);
+        ctx.strokeStyle = rocket.color; ctx.globalAlpha = .75; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+        if (rocket.y <= rocket.targetY) {
+          if (Math.random() < 0.2) patternBurst(rocket.x, rocket.y, rocket.color);
+          else burst(rocket.x, rocket.y, rocket.color);
+          return false;
+        }
+        return true;
+      });
+      particles = particles.filter(p => p.life > 0);
+      for (const p of particles) {
+        p.x += p.vx; p.y += p.vy; p.vy += .035; p.vx *= .99; p.life--;
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(frame);
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+    window.addEventListener('pointerdown', event => {
+      if (event.target.id === 'again' || event.target.id === 'music') return;
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      burst(event.clientX, event.clientY, color);
+      screenTaps++;
+      if (screenTaps === 5) {
+        patternBurst(event.clientX, event.clientY, color);
+        screenTaps = 0;
+      }
+    });
+    document.querySelector('#again').addEventListener('click', () => {
+      for (let i = 0; i < 5; i++) setTimeout(() => launch(), i * 180);
+    });
+    musicButton.addEventListener('click', toggleMusic);
+    music.addEventListener('play', () => {
+      musicButton.textContent = '暂停音乐';
+      musicButton.setAttribute('aria-pressed', 'true');
+    });
+    music.addEventListener('pause', () => {
+      musicButton.textContent = '播放音乐';
+      musicButton.setAttribute('aria-pressed', 'false');
+    });
+    startMusic();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
